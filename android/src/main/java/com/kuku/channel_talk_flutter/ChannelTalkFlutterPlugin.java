@@ -377,12 +377,23 @@ public class ChannelTalkFlutterPlugin implements FlutterPlugin, MethodCallHandle
   }
 
   public void receivePushNotification(@NonNull MethodCall call, @NonNull final Result result) {
-    Map<String, String> content = call.argument("content");
+    final Map<String, String> content = call.argument("content");
     if (content == null || content.isEmpty()) {
       result.error("UNAVAILABLE", "Missing argument(content)", null);
       return;
     }
-    ChannelIO.receivePushNotification(context, content);
+    // ChannelIO.receivePushNotification renders the notification through
+    // ChannelPushManager.sendNotification, which requires a background thread
+    // (it logs "You must call this method on a background thread" otherwise).
+    // The native FirebaseMessagingService.onMessageReceived the SDK is designed
+    // for already runs on a worker thread, but Flutter dispatches this method
+    // channel handler on the platform main thread, so hand the call off.
+    new Thread(new Runnable() {
+      @Override
+      public void run() {
+        ChannelIO.receivePushNotification(context, content);
+      }
+    }).start();
     result.success(true);
   }
 
